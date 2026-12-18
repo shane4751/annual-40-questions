@@ -112,6 +112,28 @@ body{
 .review-item.empty .review-a{color:var(--ph);font-style:italic}
 
 .footer{text-align:center;color:var(--ink-3);font-size:12px;padding:40px 0 34px;line-height:1.9}
+/* 分享查看 */
+.shared-banner{text-align:center;padding:34px 24px 30px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);margin-bottom:26px}
+.shared-badge{display:inline-block;font-size:11px;letter-spacing:.14em;color:var(--on-hot);background:var(--hot);padding:4px 12px;border-radius:999px;margin-bottom:12px}
+.shared-banner h2{font-family:Georgia,serif;font-size:44px;color:var(--accent);margin:0 0 8px}
+.shared-banner p{font-size:13.5px;color:var(--ink-3);margin:0 auto 18px;max-width:420px}
+.shared-item{padding:16px 0;border-bottom:1px solid var(--line)}
+.shared-item:last-child{border-bottom:0}
+.shared-q{font-family:var(--serif);font-size:15px;color:var(--ink-2);display:flex;gap:12px;align-items:baseline}
+.shared-q span{font-family:Georgia,serif;color:var(--hot);font-size:14px}
+.shared-a{margin:8px 0 0 32px;font-size:15px;line-height:1.9;white-space:pre-wrap;color:var(--ink)}
+.shared-item.empty .shared-a{color:var(--ph);font-style:italic}
+
+/* 弹窗 */
+.modal{position:fixed;inset:0;background:rgba(6,12,26,.72);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+.modal-card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.modal-close{position:absolute;top:12px;right:16px;border:0;background:transparent;color:var(--ink-3);font-size:24px;cursor:pointer;line-height:1}
+.modal-card h3{font-family:var(--serif);font-size:20px;margin:0 0 10px;color:var(--ink)}
+.modal-card p{font-size:13.5px;color:var(--ink-2);line-height:1.7;margin:0 0 14px}
+.modal-card textarea{width:100%;resize:none;border:1px solid var(--line-2);border-radius:8px;background:var(--input-bg);color:var(--ink);padding:10px 12px;font-family:Georgia,serif;font-size:12px;line-height:1.6;outline:none}
+.modal-card textarea:focus{border-color:var(--accent)}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
+.modal-tip{font-size:12px!important;color:var(--ink-3)!important;margin:14px 0 0!important}
 .hidden{display:none!important}
 
 @media(max-width:640px){
@@ -164,8 +186,8 @@ body{
       <button class="btn" id="btnExport">导出备份</button>
       <button class="btn" id="btnImport">导入备份</button>
       <button class="btn" id="btnClear">清空本年</button>
-      <button class="btn" id="btnCapture">导出长图</button>
-      <button class="btn btn-primary" id="btnPrint">打印 / 存为 PDF</button>
+      <button class="btn" id="btnShare">转发我的回答</button>
+      <button class="btn btn-primary" id="btnCapture">导出长图</button>
       <input type="file" id="fileInput" accept="application/json" class="hidden">
     </div>
   </div>
@@ -177,6 +199,29 @@ body{
 
   <main id="editor"></main>
   <main id="review" class="hidden"></main>
+
+  <div id="sharedView" class="hidden">
+    <div class="shared-banner">
+      <div class="shared-badge">来自朋友的分享</div>
+      <h2 id="sharedYear"></h2>
+      <p>这是一份朋友填写的年度回答，点击下方按钮可填写你自己的。</p>
+      <button class="btn btn-primary" id="btnOwn">填写我的年度回答</button>
+    </div>
+    <div id="sharedList"></div>
+  </div>
+
+  <div id="shareModal" class="modal hidden">
+    <div class="modal-card">
+      <button class="modal-close" id="modalClose">×</button>
+      <h3>分享你的回答</h3>
+      <p>复制下面的链接，通过微信等工具发给朋友。对方点开即可查看你填写的 <span id="shareYearLabel"></span> 回答。</p>
+      <textarea id="shareLink" readonly rows="3"></textarea>
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="btnCopyLink">复制链接</button>
+      </div>
+      <p class="modal-tip">提示：对方打开后也能填写自己的版本，互不影响。</p>
+    </div>
+  </div>
 
   <footer class="footer">
     数据保存在当前浏览器中 · 建议定期「导出备份」<br>
@@ -324,6 +369,10 @@ function renderAll(){
   document.getElementById("editor").classList.toggle("hidden",state.mode!=="edit");
   document.getElementById("review").classList.toggle("hidden",state.mode!=="review");
   document.getElementById("progressWrap").classList.toggle("hidden",state.mode!=="edit");
+  document.getElementById("sharedView").classList.toggle("hidden",!state.viewShared);
+  document.querySelector(".yearbar").classList.toggle("hidden",!!state.viewShared);
+  document.querySelector(".toolbar").classList.toggle("hidden",!!state.viewShared);
+  document.querySelector(".masthead").classList.toggle("hidden",!!state.viewShared);
 }
 
 /* auto save */
@@ -418,12 +467,6 @@ document.getElementById("fileInput").addEventListener("change",e=>{
   r.readAsText(f);
 });
 
-document.getElementById("btnPrint").addEventListener("click",()=>{
-  const prev=state.mode;
-  state.mode="review";renderAll();
-  setTimeout(()=>{window.print();state.mode=prev;renderAll();},100);
-});
-
 /* 导出长图 */
 document.getElementById("btnCapture").addEventListener("click",async()=>{
   const btn=document.getElementById("btnCapture");
@@ -466,6 +509,76 @@ document.getElementById("btnTheme").addEventListener("click",()=>{
   applyTheme(cur==="dark"?"light":"dark");
 });
 
+/* 分享回答：压缩编码到链接 */
+function bytesToB64url(bytes){
+  let bin="";for(let i=0;i<bytes.length;i++)bin+=String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function b64urlToBytes(s){
+  s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";
+  const bin=atob(s),out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+async function gzip(str){
+  if(typeof CompressionStream==="undefined")return null;
+  const cs=new CompressionStream("gzip"),w=cs.writable.getWriter();
+  w.write(new TextEncoder().encode(str));w.close();
+  return bytesToB64url(new Uint8Array(await new Response(cs.readable).arrayBuffer()));
+}
+async function gunzip(b64){
+  const ds=new DecompressionStream("gzip"),w=ds.writable.getWriter();
+  w.write(b64urlToBytes(b64));w.close();
+  return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer());
+}
+function rawEncode(str){return "r"+bytesToB64url(new TextEncoder().encode(str));}
+function rawDecode(b64){return new TextDecoder().decode(b64urlToBytes(b64.slice(1)));}
+async function encodeShare(data){
+  const json=JSON.stringify(data);
+  const g=await gzip(json);
+  return g!==null?"g"+g:rawEncode(json);
+}
+async function decodeShare(code){
+  const json=code[0]==="g"?await gunzip(code.slice(1)):rawDecode(code);
+  return JSON.parse(json);
+}
+
+document.getElementById("btnShare").addEventListener("click",async()=>{
+  const btn=document.getElementById("btnShare"),old=btn.textContent;
+  btn.textContent="生成中…";btn.disabled=true;
+  try{
+    const data={y:state.currentYear,a:state.data.years[state.currentYear].answers};
+    const code=await encodeShare(data);
+    const url=location.origin+location.pathname+"#s="+code;
+    document.getElementById("shareLink").value=url;
+    document.getElementById("shareYearLabel").textContent=data.y;
+    document.getElementById("shareModal").classList.remove("hidden");
+  }catch(err){alert("生成分享链接失败："+err.message);}
+  finally{btn.textContent=old;btn.disabled=false;}
+});
+document.getElementById("modalClose").addEventListener("click",()=>document.getElementById("shareModal").classList.add("hidden"));
+document.getElementById("btnCopyLink").addEventListener("click",async()=>{
+  const ta=document.getElementById("shareLink");
+  try{await navigator.clipboard.writeText(ta.value);}
+  catch(e){ta.select();document.execCommand("copy");}
+  document.getElementById("btnCopyLink").textContent="已复制 ✓";
+  setTimeout(()=>document.getElementById("btnCopyLink").textContent="复制链接",1800);
+});
+document.getElementById("btnOwn").addEventListener("click",()=>{
+  history.replaceState(null,"",location.pathname);
+  state.viewShared=false;renderAll();
+});
+
+function renderShared(data){
+  document.getElementById("sharedYear").textContent=data.y+" 年度回答";
+  document.getElementById("sharedList").innerHTML=QUESTIONS.map((q,i)=>{
+    const v=(data.a&&data.a[i])||"";
+    return '<div class="shared-item'+(v?'':' empty')+'">'+
+      '<div class="shared-q"><span>'+String(i+1).padStart(2,"0")+'</span>'+q.zh+'</div>'+
+      '<div class="shared-a">'+(v?esc(v):'（未填写）')+'</div></div>';
+  }).join("");
+}
+
 /* init */
 let th="dark";try{th=localStorage.getItem("annual40_theme")||"dark";}catch(e){}
 applyTheme(th);
@@ -473,7 +586,17 @@ state.data=load();
 if(!Object.keys(state.data.years).length)state.data.years[String(new Date().getFullYear())]=blankYear();
 if(!state.data.years["2026"])state.data.years["2026"]=blankYear();
 state.currentYear=Object.keys(state.data.years).sort((a,b)=>b-a)[0];
+state.viewShared=false;
 persist();renderAll();setSave("已就绪 · 数据自动保存");
+(async()=>{
+  const m=location.hash.match(/[#&]s=([^&]+)/);
+  if(m){
+    try{
+      const shared=await decodeShare(m[1]);
+      if(shared&&shared.a){state.viewShared=true;renderShared(shared);renderAll();}
+    }catch(e){}
+  }
+})();
 </script>
 </body>
 </html>
